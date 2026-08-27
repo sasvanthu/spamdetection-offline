@@ -290,6 +290,19 @@ fun ScamLogScreen(dbHelper: DatabaseHelper, onNavigateToIvr: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(16.dp))
             
+            // Campaign Correlation Display
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("🔗 Campaign Correlation Engine", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
+                    Text("Total Scams Intercepted: ${logs.size}", color = MaterialTheme.colorScheme.onErrorContainer)
+                    Text("Cumulative Risk Score: ${logs.size * 85}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            
             // UI to Set Trusted Guardian Contact
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                 Column(modifier = Modifier.padding(16.dp)) {

@@ -5,13 +5,31 @@ import android.service.notification.StatusBarNotification
 import android.app.Notification
 import android.util.Log
 
+import android.speech.tts.TextToSpeech
+import java.util.Locale
+
 class ScamNotificationListener : NotificationListenerService() {
+
+    private var tts: TextToSpeech? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        tts = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                tts?.language = Locale.US
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        tts?.stop()
+        tts?.shutdown()
+        super.onDestroy()
+    }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val packageName = sbn.packageName
         
-        // We only care about messaging apps (SMS, WhatsApp, etc)
-        // Ignoring system UI, our own app, etc.
         if (packageName == "android" || packageName == "com.android.systemui" || packageName == "com.example.scamego") {
             return
         }
@@ -21,13 +39,20 @@ class ScamNotificationListener : NotificationListenerService() {
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
 
         if (text.isNotBlank()) {
-            Log.d("ScameGo", "Intercepted Notification from $packageName | Title: $title | Text: $text")
+            val score = analyzeOfflineHack(text)
             
-            // Pass the intercepted text directly to our engine!
+            // Speak aloud if it's a scam! (Senior Citizen Feature)
+            if (score >= 50) {
+                tts?.speak(
+                    "ScameGo Alert. High risk scam message intercepted.",
+                    TextToSpeech.QUEUE_FLUSH,
+                    null,
+                    ""
+                )
+            }
+            
+            // Pass the intercepted text directly to our engine
             val dbHelper = DatabaseHelper(this)
-            
-            // For the hackathon demo, if the title contains letters (like a saved contact name), 
-            // SmsManager might fail to reply. We assume the title is a raw phone number.
             processRealSms(this, dbHelper, title, text)
         }
     }
