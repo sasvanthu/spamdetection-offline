@@ -250,6 +250,9 @@ fun processRealSms(context: Context, dbHelper: DatabaseHelper, sender: String, b
             if (trustedContact.isNotBlank()) {
                 val sosMessage = "[ScameGo SOS] Alert: The user just received a $riskLevel scam text from $sender and is at risk."
                 smsManager.sendTextMessage(trustedContact, null, sosMessage, null, null)
+                Handler(Looper.getMainLooper()).post {
+                    Toast.makeText(context, "Guardian SOS Sent to $trustedContact", Toast.LENGTH_LONG).show()
+                }
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -281,100 +284,102 @@ fun ScamLogScreen(dbHelper: DatabaseHelper, onNavigateToIvr: () -> Unit) {
             )
         }
     ) { padding ->
-        Column(modifier = Modifier.padding(padding).padding(16.dp)) {
-            Text(
-                "Offline Android Interceptor Active",
-                style = MaterialTheme.typography.titleMedium
-            )
-            Text(
-                "Listening directly to Notifications for True Automation.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.secondary
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            
-            // Campaign Correlation Display
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text("🔗 Campaign Correlation Engine", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
-                    Text("Total Scams Intercepted: ${logs.size}", color = MaterialTheme.colorScheme.onErrorContainer)
-                    Text("Cumulative Risk Score: ${logs.size * 85}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
+        LazyColumn(modifier = Modifier.padding(padding).padding(16.dp)) {
+            item {
+                Text(
+                    "Offline Android Interceptor Active",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    "Listening directly to Notifications for True Automation.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                
+                // Campaign Correlation Display
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text("🔗 Campaign Correlation Engine", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
+                        Text("Total Scams Intercepted: ${logs.size}", color = MaterialTheme.colorScheme.onErrorContainer)
+                        Text("Cumulative Risk Score: ${logs.size * 85}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
+                    }
                 }
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-            
-            // UI to Set Trusted Guardian Contact
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Trusted Guardian Contact", style = MaterialTheme.typography.titleSmall)
-                    Text("We will auto-forward SOS alerts to this number.", style = MaterialTheme.typography.bodySmall)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = guardianNumber,
-                        onValueChange = { 
-                            guardianNumber = it
-                            prefs.edit().putString("guardian_number", it).apply()
-                        },
-                        label = { Text("Enter Guardian's Phone Number") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                Spacer(modifier = Modifier.height(16.dp))
+                
+                // UI to Set Trusted Guardian Contact
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text("Trusted Guardian Contact", style = MaterialTheme.typography.titleSmall)
+                        Text("We will auto-forward SOS alerts to this number.", style = MaterialTheme.typography.bodySmall)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = guardianNumber,
+                            onValueChange = { 
+                                guardianNumber = it
+                                prefs.edit().putString("guardian_number", it).apply()
+                            },
+                            label = { Text("Enter Guardian's Phone Number") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-            
-            Button(
-                onClick = { 
-                    val intent = Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
-                    context.startActivity(intent)
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("1. Enable True Automation (Notification Access)")
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Button(
-                onClick = onNavigateToIvr,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("🎙️ Simulate Offline IVR Call Defense")
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-            
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Button(onClick = { logs = dbHelper.getAllLogs() }, modifier = Modifier.weight(1f)) {
-                    Text("Refresh Logs")
-                }
+                Spacer(modifier = Modifier.height(16.dp))
+                
                 Button(
                     onClick = { 
-                        dbHelper.clearAllLogs()
-                        logs = emptyList()
+                        val intent = Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+                        context.startActivity(intent)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.weight(1f)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Clear")
+                    Text("1. Enable True Automation (Notification Access)")
                 }
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Button(
+                    onClick = onNavigateToIvr,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("🎙️ Simulate Offline IVR Call Defense")
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Button(onClick = { logs = dbHelper.getAllLogs() }, modifier = Modifier.weight(1f)) {
+                        Text("Refresh Logs")
+                    }
+                    Button(
+                        onClick = { 
+                            dbHelper.clearAllLogs()
+                            logs = emptyList()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Clear")
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
             }
-            Spacer(modifier = Modifier.height(16.dp))
             
             if (logs.isEmpty()) {
-                Text("No scams detected yet. Keep app open and send SMS.")
+                item {
+                    Text("No scams detected yet. Keep app open and send SMS.")
+                }
             } else {
-                LazyColumn {
-                    items(logs) { log ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-                        ) {
-                            Text(text = log, modifier = Modifier.padding(16.dp))
-                        }
+                items(logs) { log ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                    ) {
+                        Text(text = log, modifier = Modifier.padding(16.dp))
                     }
                 }
             }
