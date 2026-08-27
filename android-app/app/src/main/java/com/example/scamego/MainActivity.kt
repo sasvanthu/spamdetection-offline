@@ -29,8 +29,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
+import android.speech.tts.TextToSpeech
+import java.util.Locale
+import android.widget.Toast
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.core.content.ContextCompat
 import com.example.scamego.theme.MyApplicationTheme
 
@@ -58,7 +69,16 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    ScamLogScreen(dbHelper)
+                    var currentScreen by remember { mutableStateOf("home") }
+                    
+                    if (currentScreen == "home") {
+                        ScamLogScreen(dbHelper, onNavigateToIvr = { currentScreen = "ivr" })
+                    } else if (currentScreen == "ivr") {
+                        IvrSimulatorScreen(
+                            dbHelper = dbHelper, 
+                            onExit = { currentScreen = "home" }
+                        )
+                    }
                 }
             }
         }
@@ -236,7 +256,7 @@ fun processRealSms(context: Context, dbHelper: DatabaseHelper, sender: String, b
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ScamLogScreen(dbHelper: DatabaseHelper) {
+fun ScamLogScreen(dbHelper: DatabaseHelper, onNavigateToIvr: () -> Unit) {
     var logs by remember { mutableStateOf(emptyList<String>()) }
     val context = LocalContext.current
     val prefs = context.getSharedPreferences("ScameGoPrefs", Context.MODE_PRIVATE)
@@ -301,6 +321,15 @@ fun ScamLogScreen(dbHelper: DatabaseHelper) {
                 Text("1. Enable True Automation (Notification Access)")
             }
             Spacer(modifier = Modifier.height(16.dp))
+
+            Button(
+                onClick = onNavigateToIvr,
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("🎙️ Simulate Offline IVR Call Defense")
+            }
+            Spacer(modifier = Modifier.height(16.dp))
             
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Button(onClick = { logs = dbHelper.getAllLogs() }, modifier = Modifier.weight(1f)) {
@@ -333,6 +362,128 @@ fun ScamLogScreen(dbHelper: DatabaseHelper) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun IvrSimulatorScreen(dbHelper: DatabaseHelper, onExit: () -> Unit) {
+    val context = LocalContext.current
+    var callState by remember { mutableStateOf("ringing") } // ringing, active, blocked
+    
+    // TTS Initialization
+    var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+    
+    DisposableEffect(Unit) {
+        val textToSpeech = TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                tts?.language = Locale.US
+            }
+        }
+        tts = textToSpeech
+        onDispose {
+            textToSpeech.stop()
+            textToSpeech.shutdown()
+        }
+    }
+    
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF1E1E1E))
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        if (callState == "ringing") {
+            Text("Unknown Number", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("+91 9876543210", color = Color.Gray, fontSize = 18.sp)
+            Spacer(modifier = Modifier.height(100.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(40.dp)) {
+                // Reject Button
+                Box(
+                    modifier = Modifier
+                        .size(80.dp)
+                        .clip(CircleShape)
+                        .background(Color.Red)
+                        .clickable { onExit() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Decline", color = Color.White)
+                }
+                // Accept Button
+                Box(
+                    modifier = Modifier
+                        .size(80.dp)
+                        .clip(CircleShape)
+                        .background(Color.Green)
+                        .clickable {
+                            callState = "active"
+                            tts?.speak(
+                                "Warning, ScameGo has detected this is a high-risk call. Press 1 to allow the call, or Press 2 to auto-block and send a Guardian S O S.",
+                                TextToSpeech.QUEUE_FLUSH,
+                                null,
+                                ""
+                            )
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Answer", color = Color.White)
+                }
+            }
+        } else if (callState == "active") {
+            Text("Unknown Number", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("00:04", color = Color.Gray, fontSize = 18.sp)
+            Spacer(modifier = Modifier.height(60.dp))
+            
+            Text("ScameGo Offline IVR Active", color = Color.Green, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(40.dp))
+            
+            Row(horizontalArrangement = Arrangement.spacedBy(30.dp)) {
+                Button(
+                    onClick = { 
+                        Toast.makeText(context, "Call Allowed", Toast.LENGTH_SHORT).show()
+                        onExit()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray)
+                ) {
+                    Text("1 (Allow)")
+                }
+                
+                Button(
+                    onClick = { 
+                        callState = "blocked"
+                        tts?.stop()
+                        
+                        // Fake processing the block & SOS
+                        val prefs = context.getSharedPreferences("ScameGoPrefs", Context.MODE_PRIVATE)
+                        val trustedContact = prefs.getString("guardian_number", "") ?: ""
+                        if (trustedContact.isNotBlank()) {
+                            try {
+                                val smsManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    context.getSystemService(SmsManager::class.java)
+                                } else {
+                                    SmsManager.getDefault()
+                                }
+                                val sosMessage = "[ScameGo SOS] Alert: Blocked a live High-Risk Scam Call. User is safe."
+                                smsManager.sendTextMessage(trustedContact, null, sosMessage, null, null)
+                            } catch (e: Exception) { e.printStackTrace() }
+                        }
+                        
+                        dbHelper.logScam("+919876543210", "Blocked via IVR", 100, "CRITICAL")
+                        
+                        Handler(Looper.getMainLooper()).postDelayed({
+                            onExit()
+                        }, 2000)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.Red)
+                ) {
+                    Text("2 (Block & SOS)")
+                }
+            }
+        } else if (callState == "blocked") {
+            Text("Call Auto-Blocked!", color = Color.Red, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("Guardian SOS Sent.", color = Color.Gray, fontSize = 18.sp)
         }
     }
 }
