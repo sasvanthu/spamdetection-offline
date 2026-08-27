@@ -43,6 +43,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.core.content.ContextCompat
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.example.scamego.theme.MyApplicationTheme
 
 class MainActivity : ComponentActivity() {
@@ -400,6 +403,40 @@ fun IvrSimulatorScreen(dbHelper: DatabaseHelper, onExit: () -> Unit) {
         }
     }
     
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val spokenText = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.get(0) ?: ""
+            val score = analyzeOfflineHack(spokenText)
+            
+            if (score >= 50) {
+                Toast.makeText(context, "Scam Voice Detected: $spokenText", Toast.LENGTH_LONG).show()
+                callState = "blocked"
+                tts?.stop()
+                
+                val prefs = context.getSharedPreferences("ScameGoPrefs", Context.MODE_PRIVATE)
+                val trustedContact = prefs.getString("guardian_number", "") ?: ""
+                if (trustedContact.isNotBlank()) {
+                    try {
+                        val smsManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            context.getSystemService(SmsManager::class.java)
+                        } else {
+                            SmsManager.getDefault()
+                        }
+                        val sosMessage = "[ScameGo SOS] Alert: Blocked a live High-Risk Scam Call using Offline Voice AI. User is safe."
+                        smsManager.sendTextMessage(trustedContact, null, sosMessage, null, null)
+                    } catch (e: Exception) { e.printStackTrace() }
+                }
+                dbHelper.logScam("+919876543210", "Blocked via Live Voice AI: $spokenText", score, "CRITICAL")
+                
+                Handler(Looper.getMainLooper()).postDelayed({
+                    onExit()
+                }, 4000)
+            } else {
+                Toast.makeText(context, "Safe Voice: $spokenText", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -483,7 +520,7 @@ fun IvrSimulatorScreen(dbHelper: DatabaseHelper, onExit: () -> Unit) {
                             } catch (e: Exception) { e.printStackTrace() }
                         }
                         
-                        dbHelper.logScam("+919876543210", "Blocked via IVR", 100, "CRITICAL")
+                        dbHelper.logScam("+919876543210", "Blocked via IVR Button", 100, "CRITICAL")
                         
                         Handler(Looper.getMainLooper()).postDelayed({
                             onExit()
@@ -493,6 +530,24 @@ fun IvrSimulatorScreen(dbHelper: DatabaseHelper, onExit: () -> Unit) {
                 ) {
                     Text("2 (Block & SOS)")
                 }
+            }
+            
+            Spacer(modifier = Modifier.height(60.dp))
+            Button(
+                onClick = { 
+                    try {
+                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true) // Force offline processing!
+                        }
+                        speechLauncher.launch(intent)
+                    } catch (e: Exception) {
+                        Toast.makeText(context, "Voice Recognition not available", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
+            ) {
+                Text("🎙️ Live Scan Caller Voice (Offline AI)")
             }
         } else if (callState == "blocked") {
             Text("Call Auto-Blocked!", color = Color.Red, fontSize = 28.sp, fontWeight = FontWeight.Bold)
